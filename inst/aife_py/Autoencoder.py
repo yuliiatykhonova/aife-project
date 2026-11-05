@@ -166,7 +166,6 @@ class DenseAutoencoder_with_Mask_PT_Times(torch.nn.Module):
         te_n_layers=3,
     ):
         super().__init__()
-        print("DenseAutoencoder_with_Mask_PT_Times start")
 
         # Save configuration to dict
         self.config = save_config(locals())
