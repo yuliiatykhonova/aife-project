@@ -596,11 +596,10 @@ TEFeatureExtractor <- R6::R6Class(
         optimizer_method = self$last_training$config$optimizer,
         features=as.integer(private$text_embedding_model["features"]),
         times=as.integer(private$text_embedding_model["times"]),
-        amp = self$last_training$config$amp,
-        comp_use=self$last_training$config$comp_use,
-        comp_backend=self$last_training$config$comp_backend,
-        comp_mode=self$last_training$config$comp_mode,
-        ddp_use=self$last_training$config$ddp_use,
+        use_amp = self$last_training$config$amp,
+        compile_model=self$last_training$config$comp_use,
+        compile_backend=self$last_training$config$comp_backend,
+        compile_mode=self$last_training$config$comp_mode,
         lr_rate = self$last_training$config$lr_rate,
         lr_warm_up_ratio = self$last_training$config$lr_warm_up_ratio,
         lr_min = self$last_training$config$lr_min,
@@ -623,8 +622,7 @@ TEFeatureExtractor <- R6::R6Class(
         model_type="TEFeatureExtractor",
         ddp_use=self$last_training$config$ddp_use,
         train_args=train_args,
-        tmp_dir=create_and_get_tmp_dir(),
-        aife_dir=system.file("python", package = "aifeducation")
+        tmp_dir=create_and_get_tmp_dir()
       )
       return(trainer_manager)
     },

@@ -726,6 +726,8 @@ ClassifiersBasedOnTextEmbeddings <- R6::R6Class(
       )
 
       # Generate syntetic cases if requested
+      # TODO: inc_synthetic = TRUE is not working
+      inc_synthetic = FALSE
       if (inc_synthetic) {
         data_manager$create_synthetic(
           trace = self$last_training$config$trace,
@@ -1074,11 +1076,10 @@ ClassifiersBasedOnTextEmbeddings <- R6::R6Class(
         lr_rate = self$last_training$config$lr_rate,
         lr_min = self$last_training$config$lr_min,
         scheduler_type = self$last_training$config$lr_scheduler,
-        amp = self$last_training$config$amp,
-        comp_use=self$last_training$config$comp_use,
-        comp_backend=self$last_training$config$comp_backend,
-        comp_mode=self$last_training$config$comp_mode,
-        ddp_use=self$last_training$config$ddp_use,
+        use_amp = self$last_training$config$amp,
+        compile_model=self$last_training$config$comp_use,
+        compile_backend=self$last_training$config$comp_backend,
+        compile_mode=self$last_training$config$comp_mode,
         lr_warm_up_ratio = self$last_training$config$lr_warm_up_ratio,
         epochs = as.integer(self$last_training$config$epochs),
         trace = as.integer(self$last_training$config$ml_trace),
@@ -1101,8 +1102,7 @@ ClassifiersBasedOnTextEmbeddings <- R6::R6Class(
         model_type="ClassifierStandard",
         ddp_use=self$last_training$config$ddp_use,
         train_args=train_args,
-        tmp_dir=create_and_get_tmp_dir(),
-        aife_dir=system.file("python", package = "aifeducation")
+        tmp_dir=create_and_get_tmp_dir()
       )
       return(trainer_manager)
     },
