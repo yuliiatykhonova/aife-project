@@ -384,11 +384,10 @@ class ModelTrainerBase(ABC):
         self.model_with_loss = self.build_model_with_loss().to(self.safe_device)
 
     def prepare_ModelWithLoss(self) -> None:
-        self.model_with_loss = self._wrap_model(
-            self.model_with_loss  # pyright: ignore[reportAttributeAccessIssue]
-        )
-        self.trainer_model = self._maybe_compile(
-            self.model_with_loss  # pyright: ignore[reportAttributeAccessIssue]
+        self.trainer_model = self._wrap_model(
+            self._maybe_compile(
+                self.model_with_loss  # pyright: ignore[reportAttributeAccessIssue]
+            )
         )
 
     def prepare_dataloader(self) -> None:
@@ -435,7 +434,10 @@ class ModelTrainerBase(ABC):
             return
 
         if self.config.trace:
-            print(msg, *args)
+            if args:
+                msg = msg % args
+
+            print(msg)
 
     def do_training(self):
         # 0. Prepare Process (Single/DDP Runtime)
