@@ -24,6 +24,7 @@ class BaseTrainConfig:
 
     # --- Paths ---------------------------------------------------------
     filepath: str
+    filepath_with_loss: str
 
     # --- Runtime -------------------------------------------------------
     compile_model: bool = True

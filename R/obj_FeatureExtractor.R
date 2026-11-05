@@ -610,6 +610,7 @@ TEFeatureExtractor <- R6::R6Class(
         train_data = train_data,
         val_data = val_data,
         filepath = file.path(private$dir_checkpoint, "best_weights.pt"),
+        filepath_with_loss = file.path(private$dir_checkpoint, "best_weights_with_loss.pt"),
         use_callback = TRUE,
         log_dir = private$log_config$log_dir,
         log_write_interval = private$log_config$log_write_interval,

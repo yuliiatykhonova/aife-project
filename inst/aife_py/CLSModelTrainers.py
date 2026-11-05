@@ -470,8 +470,11 @@ class ModelTrainerBase(ABC):
         learning_rates = self.get_learning_rates()
         # 2. Create Model
         self.create_ModelWithLoss()
+
         # 3. Save weights
-        torch.save(self.model_with_loss.state_dict(), self.config.filepath)
+        torch.save(self.model_with_loss.state_dict(), self.config.filepath_with_loss)
+        torch.save(self.model_with_loss.model.state_dict(), self.config.filepath)
+
         # 4. Deactive scheduler
         self.config.scheduler_type = "None"
         trace = self.config.trace
@@ -486,7 +489,7 @@ class ModelTrainerBase(ABC):
         for epoch, lr_rate in enumerate(learning_rates):
             # 1.Reset weights
             self.model_with_loss.load_state_dict(
-                torch.load(self.config.filepath, weights_only=True)
+                torch.load(self.config.filepath_with_loss, weights_only=True)
             )
             # 2. Set learning rate
             self.config.lr_rate = lr_rate

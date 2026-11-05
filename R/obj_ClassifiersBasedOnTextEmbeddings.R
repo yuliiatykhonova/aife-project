@@ -1090,6 +1090,7 @@ ClassifiersBasedOnTextEmbeddings <- R6::R6Class(
         #test_data = test_data,
         test_data = NULL,
         filepath = file.path(private$dir_checkpoint, "best_weights.pt"),
+        filepath_with_loss = file.path(private$dir_checkpoint, "best_weights_with_loss.pt"),
         n_classes = as.integer(length(private$model_config$target_levels)),
         class_weights = class_weights,
         log_dir = log_dir,

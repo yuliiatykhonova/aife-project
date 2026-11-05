@@ -699,6 +699,7 @@ TEClassifiersBasedOnProtoNet <- R6::R6Class(
         sampling_separate = self$last_training$config$sampling_separate,
         sampling_shuffle = self$last_training$config$sampling_shuffle,
         filepath = file.path(private$dir_checkpoint, "best_weights.pt"),
+        filepath_with_loss = file.path(private$dir_checkpoint, "best_weights_with_loss.pt"),
         n_classes = as.integer(length(private$model_config$target_levels)),
         log_dir = log_dir,
         log_write_interval = log_write_interval,
