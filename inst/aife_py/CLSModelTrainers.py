@@ -201,6 +201,14 @@ class ModelTrainerBase(ABC):
             if model_class is not None:
                 return model_class
 
+            # Handle PyTorch parametrized classes
+            if class_name.startswith("Parametrized"):
+                original_class_name = class_name.removeprefix("Parametrized")
+                model_class = getattr(module, original_class_name, None)
+
+                if model_class is not None:
+                    return model_class
+
         raise LookupError(f"Model class '{class_name}' not found")
 
     @abstractmethod
@@ -466,10 +474,10 @@ class ModelTrainerBase(ABC):
         torch.save(self.model_with_loss.state_dict(), self.config.filepath)
         # 4. Deactive scheduler
         self.config.scheduler_type = "None"
-        trace = self.trace
-        self.trace = 0
+        trace = self.config.trace
+        self.config.trace = 0
         # 5. Set epoochs
-        self.epochs = epochs
+        self.config.epochs = epochs
         # 6. prepare container for results
         results = np.zeros([len(learning_rates), 3])
         # 7. Calculate metrics

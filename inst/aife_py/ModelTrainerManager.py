@@ -76,12 +76,15 @@ class ModelTrainerManager:
         ]
 
     def init_trainer(self):
+        self.prepare_data()
+
         # Add cnfig Information
         return self.trainer_cls(
             runtime_context=RuntimeContext(),
-            config=self.trainer_config_cls(**self.train_args),
+            config=self.trainer_config_cls(**self.reduced_train_args),
             tokenized_dataset_dir=self.tokenized_dataset_dir,
             model_args=self.model_args,
+            metric_storage_path=self.metric_storage_path,
         )
 
     def calc_lr_rate(self, epochs: int):
