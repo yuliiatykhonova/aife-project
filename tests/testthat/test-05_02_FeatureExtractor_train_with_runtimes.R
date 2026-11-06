@@ -229,5 +229,5 @@ if (dir.exists(root_path_results)) {
 # Monitor test time
 monitor_test_time_on_CI(
   start_time = test_time_start,
-  test_name = "03_05_FeatureExtractor"
+  test_name = "test-05_02_FeatureExtractor_train_with_runtimes"
 )
