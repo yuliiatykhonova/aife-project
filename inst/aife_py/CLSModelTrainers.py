@@ -28,9 +28,12 @@ from .CLSConfigs import (
 )
 from .CLSDataCollators import MetaLernerBatchSampler
 from .Logger import LogWriter, ProgressLogger
+from .logging_utils import get_logger
 from .Losses import feature_extractor_loss, get_loss_cls_fct, get_loss_cls_pt_fct
 from .Optimizer import get_lr_scheduler, get_Optimizer
 from .runtime.context import RuntimeContext
+
+logger = get_logger("aife_py.trainer")
 
 # =================================================================================================
 #                               Models with loss
@@ -437,7 +440,7 @@ class ModelTrainerBase(ABC):
             if args:
                 msg = msg % args
 
-            print(msg)
+            logger.info(msg)
 
     def do_training(self):
         # 0. Prepare Process (Single/DDP Runtime)

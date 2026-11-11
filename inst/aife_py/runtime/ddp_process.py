@@ -6,8 +6,11 @@ import torch.distributed as dist
 
 from ..aife_device import setup_device_for_rank
 from ..aife_types import ddp_backend_name
+from ..logging_utils import get_logger
 from .base import RuntimeWorker
 from .context import RuntimeContext
+
+logger = get_logger("aife_py.runtime")
 
 
 def ddp_process_entrypoint(
@@ -43,7 +46,7 @@ def ddp_process_entrypoint(
             torch.cuda.synchronize()
             torch.cuda.empty_cache()
 
-        print("worker rank=%d | worker function returning", rank)
+        logger.info("worker rank=%d | worker function returning", rank)
 
 
 def _setup_ddp(

@@ -1,8 +1,10 @@
 from dataclasses import dataclass
 
-# import codecarbon
+from ..logging_utils import get_logger
 from .base import BaseRuntime, RuntimeWorker
 from .context import RuntimeContext
+
+logger = get_logger("aife_py.runtime")
 
 
 @dataclass
@@ -12,7 +14,7 @@ class SingleProcessRuntime(BaseRuntime):
         worker_fn: RuntimeWorker,
         **worker_fn_kwargs: object,
     ) -> None:
-        print("SingleProcessRuntime")
+        logger.info("SingleProcessRuntime")
 
         ctx = RuntimeContext(
             rank=0,
@@ -22,4 +24,4 @@ class SingleProcessRuntime(BaseRuntime):
         )
         worker_fn(runtime_context=ctx, **worker_fn_kwargs)
 
-        print("SingleProcessRuntime finished")
+        logger.info("SingleProcessRuntime finished")

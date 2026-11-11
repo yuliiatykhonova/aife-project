@@ -18,6 +18,7 @@ from . import (
     Stacks,
     aife_device,
     aife_types,
+    logging_utils,
 )
 
 __all__ = [
@@ -40,4 +41,5 @@ __all__ = [
     "Stacks",
     "aife_device",
     "aife_types",
+    "logging_utils",
 ]

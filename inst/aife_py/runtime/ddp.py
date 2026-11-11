@@ -5,8 +5,11 @@ import torch.multiprocessing as mp
 
 from ..aife_device import resolve_ddp_backend
 from ..aife_types import ddp_backend_name
+from ..logging_utils import get_logger
 from .base import BaseRuntime, RuntimeWorker
 from .ddp_process import ddp_process_entrypoint
+
+logger = get_logger("aife_py.runtime")
 
 
 @dataclass
@@ -25,7 +28,7 @@ class DDPRuntime(BaseRuntime):
     ) -> None:
         world_size = self._get_world_size()
 
-        print("DDPRuntime with world_size=%s", world_size)
+        logger.info("DDPRuntime with world_size=%s", world_size)
 
         try:
             mp.set_start_method("spawn", force=True)
@@ -45,11 +48,11 @@ class DDPRuntime(BaseRuntime):
             )
 
         except Exception:
-            print("DDPRuntime failed with an exception")
+            logger.info("DDPRuntime failed with an exception")
             raise
 
         finally:
-            print("DDPRuntime finished")
+            logger.info("DDPRuntime finished")
 
     def _get_world_size(self):
         if self.device is not None and self.device.type == "cuda":
