@@ -11,9 +11,7 @@ test_time_start <- Sys.time()
 
 # config------------------------------------------------------------------------
 object_class_names <- get_TEClassifiers_class_names(super_class = "ClassifiersBasedOnTextEmbeddings")
-object_class_names
 object_class_names <- setdiff(x = object_class_names, y = c("TEClassifierProtoNet", "TEClassifierRegular"))
-object_class_names
 
 max_samples <- 20
 max_samples_CI <- 2
@@ -65,6 +63,21 @@ if (file.exists(root_path_feature_extractor)) {
 # feature_extractor$extract_features_large(data_embeddings = test_embeddings$convert_to_LargeDataSetForTextEmbeddings(),batch_size = 2,trace=TRUE)
 # feature_extractor$extract_features_large()
 
+
+# =============================================================================
+# Setup logging
+# =============================================================================
+output_path <- testthat::test_path("test_data_tmp/test_runtimes/logging")
+create_dir(output_path, FALSE)
+
+aife$logging_utils$setup_logging(
+  level = "info",
+  progress_bar = FALSE,
+  logging_filepath = file.path(output_path, "main.log"),
+  datasets_verbosity = "error",
+  transformers_verbosity = "error",
+  codecarbon_verbosity = "error"
+)
 # Tests------------------------------------------------------------------------
 
 # Create combinations for the training configuration
@@ -289,8 +302,6 @@ for (object_class_name in object_class_names) {
       })
     }
     gc()
-
-    break
   }
 }
 
@@ -306,6 +317,6 @@ if (dir.exists(root_path_results)) {
 # Monitor test time
 monitor_test_time_on_CI(
   start_time = test_time_start,
-  test_name = "test-05_01_TEClassifiers_train_with_runtimes"
+  test_name = "test-05_01a_TEClassifiers_train_SingleProcessRuntime"
 )
 

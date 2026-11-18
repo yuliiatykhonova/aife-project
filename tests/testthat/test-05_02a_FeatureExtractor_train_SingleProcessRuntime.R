@@ -39,6 +39,22 @@ method_list <- list(
   "pytorch" = c("Dense","DenseTimes")
 )
 
+
+# =============================================================================
+# Setup logging
+# =============================================================================
+output_path <- testthat::test_path("test_data_tmp/test_runtimes/logging")
+create_dir(output_path, FALSE)
+
+aife$logging_utils$setup_logging(
+  level = "info",
+  progress_bar = FALSE,
+  logging_filepath = file.path(output_path, "main.log"),
+  datasets_verbosity = "error",
+  transformers_verbosity = "error",
+  codecarbon_verbosity = "error"
+)
+
 # Start tests--------------------------------------------------------------------
 for (framework in ml_frameworks) {
   for (data_type in names(dataset_list)) {
@@ -229,5 +245,5 @@ if (dir.exists(root_path_results)) {
 # Monitor test time
 monitor_test_time_on_CI(
   start_time = test_time_start,
-  test_name = "test-05_02_FeatureExtractor_train_with_runtimes"
+  test_name = "test-05_02a_FeatureExtractor_train_SingleProcessRuntime"
 )
