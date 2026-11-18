@@ -11,6 +11,7 @@ udpipe_models
 language_models
 .Rhistory
 *.h5
+*.log
 tests/testthat/test_artefacts
 tests/testthat/test_data_tmp
 tests/testthat/test_data/OpenSourceBaseModels
