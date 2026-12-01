@@ -303,11 +303,13 @@ class ModelTrainerBase(ABC):
     def save_metric_storage(
         metric_storage: dict[str, Any],
         path: str | Path,
+        is_main_rank: bool = True,
     ) -> None:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        if is_main_rank:
+            path = Path(path)
+            path.parent.mkdir(parents=True, exist_ok=True)
 
-        np.savez_compressed(path, **metric_storage)
+            np.savez_compressed(path, **metric_storage)
 
     @staticmethod
     def load_metric_storage(
@@ -329,16 +331,16 @@ class ModelTrainerBase(ABC):
 
         return model
 
-    def build_sampler(self, dataset: Dataset):
+    def build_sampler(self, dataset: Dataset, shuffle: bool = False):
         sampler = None
         if self.use_ddp:
             return DistributedSampler[Any](
                 dataset,  # pyright: ignore[reportArgumentType]
                 num_replicas=self.safe_world_size,
                 rank=self.safe_rank,
-                shuffle=True,
+                shuffle=shuffle,
                 seed=0,
-                drop_last=True,
+                drop_last=self.config.drop_last,
             )
         return sampler
 
@@ -409,9 +411,21 @@ class ModelTrainerBase(ABC):
             )
         )
 
+    def adjust_dataloader_parameters(self) -> None:
+        self.config.batch_size = self.adjust_batch_size(
+            dataset_sizes={
+                name: len(dataset)
+                for name, dataset in self.tokenized_dataset_splits.items()
+            },
+            batch_size=self.config.batch_size,
+            sampler_drop_last=self.config.drop_last,
+        )
+
     def prepare_dataloader(self) -> None:
         self.tokenized_dataset_splits = self.load_datasets()
+        self.adjust_dataloader_parameters()
         self.dataset_loaders = self.build_dataloaders()
+        self.validate_dataloaders()
 
     def create_optimizer_scaler_scheduler(self) -> None:
         self.optimizer = self.build_optimizer(self.model)
@@ -420,7 +434,7 @@ class ModelTrainerBase(ABC):
 
     def prepare_process(self) -> None:
         self.log(
-            "[Process %s/%s] Started (PID: %s)",
+            "[process %s/%s] Started (PID: %s)",
             self.safe_rank + 1,
             self.safe_world_size,
             os.getpid(),
@@ -436,6 +450,72 @@ class ModelTrainerBase(ABC):
         if self.safe_device.type == "cuda":
             torch.cuda.empty_cache()
             torch.set_float32_matmul_precision("high")
+
+    def adjust_batch_size(
+        self,
+        dataset_sizes: dict[str, int],
+        batch_size: int,
+        sampler_drop_last: bool = False,
+    ) -> int:
+        world_size = self.safe_world_size
+
+        samples_per_rank = {
+            name: (
+                size // world_size
+                if sampler_drop_last
+                else (size + world_size - 1) // world_size
+            )
+            for name, size in dataset_sizes.items()
+        }
+
+        max_batch_size = min(samples_per_rank.values())
+
+        if max_batch_size < 1:
+            raise ValueError(
+                "At least one dataset split has no samples per rank. Try using no DDP."
+                f"Samples per pank: {samples_per_rank}."
+            )
+
+        adjusted_batch_size = min(batch_size, max_batch_size)
+
+        if adjusted_batch_size != batch_size:
+            logger.warning(
+                "Batch size adjusted from %s to %s to prevent empty dataloaders. "
+                "World size = %s. Samples per rank = %s. ",
+                batch_size,
+                adjusted_batch_size,
+                world_size,
+                samples_per_rank,
+            )
+
+        return adjusted_batch_size
+
+    def validate_dataloaders(self) -> None:
+        for split_name, dataloader in self.dataset_loaders.items():
+            if len(dataloader) == 0:
+                raise ValueError(
+                    f"DataLoader for split '{split_name}' is empty. "
+                    f"Dataset size: {len(dataloader.dataset)}, "
+                    f"Sampler size: {len(dataloader.sampler)}, "
+                    f"Batch size: {dataloader.batch_size}, "
+                    f"World size: {self.safe_world_size}, "
+                    f"Drop last: {dataloader.drop_last}."
+                )
+
+    def barrier(self) -> None:
+        import torch.distributed as dist
+
+        if dist.is_available() and dist.is_initialized():
+            dist.barrier()
+
+    def save_trainer_model(self) -> None:
+        if self.runtime.is_main_process:
+            trainer_model_origin = self.get_origin_model(self.trainer_model)
+
+            torch.save(
+                trainer_model_origin.model.state_dict(),
+                self.config.filepath,
+            )
 
     def print_final_performance(self) -> None:
         pass
@@ -458,10 +538,19 @@ class ModelTrainerBase(ABC):
 
             logger.info(msg)
 
+    def prepare_epoch(self, epoch: int) -> None:
+        for loader in self.dataset_loaders.values():
+            batch_sampler = getattr(loader, "batch_sampler", None)
+            sampler = getattr(loader, "sampler", None)
+
+            if hasattr(batch_sampler, "set_epoch"):
+                batch_sampler.set_epoch(epoch)
+            elif hasattr(sampler, "set_epoch"):
+                sampler.set_epoch(epoch)
+
     def do_training(self):
         # 0. Prepare Process (Single/DDP Runtime)
         self.prepare_process()
-
         # 1. Prepare Model
         self.create_ModelWithLoss()
         self.prepare_ModelWithLoss()
@@ -481,10 +570,16 @@ class ModelTrainerBase(ABC):
         self.print_final_performance()
 
         if self.config.use_callback:
+            self.barrier()
+
             state_dict = torch.load(self.config.filepath, weights_only=True)
             self.model.load_state_dict(state_dict)
 
-        self.save_metric_storage(self.metric_storage, self.metric_storage_path)
+        self.save_metric_storage(
+            self.metric_storage,
+            self.metric_storage_path,
+            self.runtime.is_main_process,
+        )
 
     def calc_lr_rate(self, epochs: int):
         # 1. Set learning rates
@@ -588,13 +683,17 @@ class ModelTrainerBase(ABC):
 
         if self.safe_use_amp:
             self.log(
-                "AMP is enabled. Using dtype=%s for autocast. "
+                "[process %s] AMP is enabled. Using dtype=%s for autocast. "
                 "GradScaler enabled=%s.",
+                self.safe_rank + 1,
                 self.safe_amp_dtype,
                 enable_scaler,
             )
         else:
-            self.log("AMP is disabled. Training will run in full precision (float32).")
+            self.log(
+                "[process %s] AMP is disabled. Training will run in full precision (float32).",
+                self.safe_rank + 1,
+            )
 
         self.scaler = torch.amp.GradScaler(enabled=enable_scaler)
 
@@ -712,12 +811,7 @@ class ClassifierTrainerBase(ModelTrainerBase):
                 and val_loss < self.best_val_loss
             )
         ):
-            trainer_model_origin = self.get_origin_model(self.trainer_model)
-
-            torch.save(
-                trainer_model_origin.model.state_dict(),
-                self.config.filepath,
-            )
+            self.save_trainer_model()
 
             self.best_bacc = bacc_val
             self.best_val_avg_iota = avg_iota_val
@@ -737,6 +831,8 @@ class ClassifierTrainerBase(ModelTrainerBase):
     @override
     def run_epochs(self) -> None:
         for epoch in range(self.config.epochs):
+            self.prepare_epoch(epoch)
+
             result_dict: dict[str, dict[str, torch.Tensor]] = {}
             for split_name, split_ds in self.dataset_loaders.items():
                 result_dict[split_name] = self.run_epoch(
@@ -814,13 +910,13 @@ class StandardClassifierTrainer(ClassifierTrainerBase):
         out: dict[str, DataLoader[Any]] = {}
 
         for split_name, split_ds in self.tokenized_dataset_splits.items():
-            sampler = self.build_sampler(split_ds)
+            sampler = self.build_sampler(split_ds, shuffle=True)
 
             out[split_name] = DataLoader[Any](
                 dataset=split_ds,  # pyright: ignore[reportArgumentType]
                 batch_size=self.config.batch_size,
                 pin_memory=self.pin_memory,
-                drop_last=True,
+                drop_last=self.config.drop_last,
                 num_workers=0,
                 sampler=sampler,
                 shuffle=not sampler,
@@ -996,39 +1092,194 @@ class PrototypeClassifierTrainer(ClassifierTrainerBase):
             alpha=self.config.loss_alpha,
         )
 
-    @override
-    def build_dataloaders(self):
-        out: dict[str, DataLoader[Any]] = {}
+    def build_batch_sampler(self, dataset: Dataset):
+        targets = dataset["labels"][range(len(dataset))]
 
-        train_data: Dataset = self.tokenized_dataset_splits["train"]
-        ProtoNetSampler_Train = MetaLernerBatchSampler(
-            targets=train_data[  # pyright: ignore[reportCallIssue, reportArgumentType]
-                "labels"
-            ][range(len(train_data))],
+        batch_sampler: MetaLernerBatchSampler = MetaLernerBatchSampler(
+            targets=targets,
             Ns=self.config.Ns,
             Nq=self.config.Nq,
             separate=self.config.sampling_separate,
             shuffle=self.config.sampling_shuffle,
+            seed=0,
         )
 
+        if self.use_ddp:
+            return DistributedBatchSampler(
+                batch_sampler=batch_sampler,
+                rank=self.safe_rank,
+                world_size=self.safe_world_size,
+                drop_last=self.config.drop_last,
+            )
+        return batch_sampler
+
+    @staticmethod
+    def calculate_meta_batches(
+        cases_per_class: list[int],
+        Ns: int,
+        Nq: int,
+        separate: bool,
+    ) -> int:
+        if not cases_per_class:
+            raise ValueError("No classes found.")
+
+        if not separate:
+            return min(n_cases // (Ns + Nq) for n_cases in cases_per_class)
+
+        batches_per_class: list[int] = []
+
+        for n_cases in cases_per_class:
+            n_sample = round(Ns / (Ns + Nq) * n_cases)
+            n_sample = max(1, min(n_sample, n_cases - 1))
+            n_query = n_cases - n_sample
+
+            batches_per_class.append(min(n_sample // Ns, n_query // Nq))
+
+        return min(batches_per_class)
+
+    def adjust_meta_batch_sizes(
+        self,
+        cases_per_class: list[int],
+        dataset_sizes: dict[str, int],
+        Ns: int,
+        Nq: int,
+        separate: bool,
+        sampler_drop_last: bool,
+    ) -> tuple[int, int]:
+        for name, size in dataset_sizes.items():
+            if size < 1:
+                raise ValueError(f"Dataset '{name}' is empty.")
+
+        min_train_batches = self.safe_world_size
+
+        def is_valid(ns: int, nq: int) -> bool:
+            # Training
+            train_batches = self.calculate_meta_batches(
+                cases_per_class=cases_per_class,
+                Ns=ns,
+                Nq=nq,
+                separate=separate,
+            )
+
+            if train_batches < min_train_batches:
+                return False
+
+            # Validation / Test
+            if sampler_drop_last:
+                for name, size in dataset_sizes.items():
+                    if name == "train":
+                        continue
+
+                    cases_per_rank = size // self.safe_world_size
+
+                    if ns + nq > cases_per_rank:
+                        return False
+
+            return True
+
+        # No adjustment required
+        if is_valid(Ns, Nq):
+            return Ns, Nq
+
+        original_ratio = Ns / (Ns + Nq)
+
+        # Find valid combinations
+        candidates = [
+            (ns, nq)
+            for ns in range(1, Ns + 1)
+            for nq in range(1, Nq + 1)
+            if is_valid(ns, nq)
+        ]
+
+        if not candidates:
+            raise ValueError(
+                "Cannot find valid Ns and Nq values. "
+                f"Ns={Ns}, Nq={Nq}, "
+                f"World size={self.safe_world_size}, "
+                f"Drop last={sampler_drop_last}, "
+                f"Cases per class={cases_per_class}, "
+                f"Dataset sizes={dataset_sizes}."
+            )
+        # pair is (Ns, Nq)
+        # primary criterion: maximize Ns + Nq
+        # secondary criterion: minimize deviation from the original ratio
+        return max(
+            candidates,
+            key=lambda pair: (
+                sum(pair),
+                -abs(pair[0] / sum(pair) - original_ratio),
+            ),
+        )
+
+    @override
+    def adjust_dataloader_parameters(self) -> None:
+        train_ds = self.tokenized_dataset_splits["train"]
+
+        targets = train_ds["labels"][range(len(train_ds))]
+
+        _, counts = torch.unique(
+            targets,
+            return_counts=True,
+        )
+
+        cases_per_class = counts.tolist()
+
+        old_Ns = self.config.Ns
+        old_Nq = self.config.Nq
+
+        new_Ns, new_Nq = self.adjust_meta_batch_sizes(
+            cases_per_class=cases_per_class,
+            dataset_sizes={
+                name: len(dataset)
+                for name, dataset in self.tokenized_dataset_splits.items()
+            },
+            Ns=old_Ns,
+            Nq=old_Nq,
+            separate=self.config.sampling_separate,
+            sampler_drop_last=self.config.drop_last,
+        )
+
+        self.config.Ns = new_Ns
+        self.config.Nq = new_Nq
+
+        if (old_Ns, old_Nq) != (new_Ns, new_Nq):
+            self.log(
+                "Meta-learning batch parameters adjusted: " "Ns=%d -> %d, Nq=%d -> %d.",
+                old_Ns,
+                new_Ns,
+                old_Nq,
+                new_Nq,
+                main_only=True,
+            )
+
+    @override
+    def build_dataloaders(self):
+        out: dict[str, DataLoader[Any]] = {}
+
+        train_ds: Dataset = self.tokenized_dataset_splits["train"]
+        train_sampler = self.build_batch_sampler(train_ds)
+
         out["train"] = DataLoader[Any](
-            train_data,  # pyright: ignore[reportCallIssue, reportArgumentType]
+            train_ds,  # pyright: ignore[reportCallIssue, reportArgumentType]
             pin_memory=self.pin_memory,
             persistent_workers=False,
-            batch_sampler=ProtoNetSampler_Train,
+            batch_sampler=train_sampler,
         )
 
         for split_name, split_ds in self.tokenized_dataset_splits.items():
             if split_name == "train":
                 continue
 
+            sampler = self.build_sampler(split_ds, shuffle=False)
+
             out[split_name] = DataLoader[Any](
                 dataset=split_ds,  # pyright: ignore[reportArgumentType]
                 pin_memory=self.pin_memory,
                 persistent_workers=False,
                 batch_size=self.config.Ns + self.config.Nq,
-                drop_last=True,
+                drop_last=self.config.drop_last,
                 shuffle=False,
+                sampler=sampler,
             )
         return out
 
@@ -1286,15 +1537,17 @@ class PrototypeClassifierTrainer(ClassifierTrainerBase):
         # Calculate prototypes
         if is_train:
             self.trainer_model.eval()
+
+            trainer_model_origin = self.get_origin_model(self.trainer_model)
             with torch.no_grad():
                 class_mean_prototypes, class_label = self.calc_trained_prototypes_batch(
                     n_classes=self.config.n_classes,
-                    model=self.trainer_model.model,
+                    model=trainer_model_origin.model,
                     data_loader=dataloader,
                     device=self.safe_device,
                     dtype=self.safe_dtype,
                 )
-                self.trainer_model.model.set_trained_prototypes(  # pyright: ignore[reportCallIssue]
+                trainer_model_origin.model.set_trained_prototypes(  # pyright: ignore[reportCallIssue]
                     prototypes=class_mean_prototypes, class_lables=class_label
                 )
         # Calc final metrics for epoch
@@ -1346,17 +1599,18 @@ class TEFeatureExtractorTrainer(ModelTrainerBase):
         out: dict[str, DataLoader[Any]] = {}
 
         for split_name, split_ds in self.tokenized_dataset_splits.items():
-            sampler = self.build_sampler(split_ds)
+            sampler = self.build_sampler(split_ds, shuffle=True)
 
             out[split_name] = DataLoader[Any](
                 dataset=split_ds,  # pyright: ignore[reportArgumentType]
                 batch_size=self.config.batch_size,
                 pin_memory=self.pin_memory,
-                drop_last=True,
+                drop_last=self.config.drop_last,
                 num_workers=0,
                 sampler=sampler,
                 shuffle=not sampler,
             )
+
         return out
 
     @override
@@ -1390,8 +1644,7 @@ class TEFeatureExtractorTrainer(ModelTrainerBase):
 
     def check_and_set_checkpoints_loss(self, epoch: int, val_loss: torch.Tensor):
         if self.config.use_callback and val_loss <= self.best_val_loss:
-            trainer_model_origin = self.get_origin_model(self.trainer_model)
-            torch.save(trainer_model_origin.model.state_dict(), self.config.filepath)
+            self.save_trainer_model()
 
             self.best_val_loss = val_loss
             self.metric_storage["checkpoints"][epoch] = 1
@@ -1473,6 +1726,8 @@ class TEFeatureExtractorTrainer(ModelTrainerBase):
     @override
     def run_epochs(self) -> None:
         for epoch in range(self.config.epochs):
+            self.prepare_epoch(epoch)
+
             result_dict: dict[str, dict[str, torch.Tensor]] = {}
             for split_name, split_ds in self.dataset_loaders.items():
                 result_dict[split_name] = self.run_epoch(
