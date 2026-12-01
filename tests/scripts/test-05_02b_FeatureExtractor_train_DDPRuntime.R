@@ -60,7 +60,7 @@ reticulate::py_run_string(
 # Quick settings of parameters
 # =============================================================================
 
-ml_trace <- 0
+ml_trace <- 1
 
 # Start tests--------------------------------------------------------------------
 for (framework in ml_frameworks) {

@@ -46,7 +46,7 @@ def ddp_process_entrypoint(
             torch.cuda.synchronize()
             torch.cuda.empty_cache()
 
-        logger.info("worker rank=%d | worker function returning", rank)
+        logger.info("[process %s] worker function returning", rank + 1)
 
 
 def _setup_ddp(

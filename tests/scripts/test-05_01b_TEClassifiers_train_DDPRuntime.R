@@ -2,9 +2,7 @@ devtools::load_all()
 
 # config------------------------------------------------------------------------
 object_class_names <- get_TEClassifiers_class_names(super_class = "ClassifiersBasedOnTextEmbeddings")
-object_class_names
 object_class_names <- setdiff(x = object_class_names, y = c("TEClassifierProtoNet", "TEClassifierRegular"))
-object_class_names
 
 max_samples <- 20
 max_samples_CI <- 2
@@ -91,7 +89,7 @@ reticulate::py_run_string(
 # Quick settings of parameters
 # =============================================================================
 
-ml_trace <- 0
+ml_trace <- 1
 
 # Tests------------------------------------------------------------------------
 
@@ -102,7 +100,7 @@ create_dir(log_dir, trace = FALSE)
 for (object_class_name in object_class_names) {
   max_j = check_adjust_n_samples_on_CI(n_samples_requested = max_samples_training, n_CI = max_samples_training_CI)
   for (j in 1:max_j) {
-    cat(sprintf("[%s] Progress: %d / %d\n", object_class_name, j, max_j))
+    cat(sprintf("\n[%s] Progress: %d / %d\n", object_class_name, j, max_j))
     # Test for different number of classes
     n_classes <- sample(class_range, size = 1L)
 
