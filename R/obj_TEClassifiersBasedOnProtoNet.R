@@ -131,7 +131,8 @@ TEClassifiersBasedOnProtoNet <- R6::R6Class(
                      amp = FALSE,
                      comp_use=FALSE,
                      comp_mode="reduce-overhead",
-                     ddp_use=FALSE) {
+                     ddp_use=FALSE,
+                     drop_last=TRUE) {
       private$do_training(args = get_called_args(n = 1L))
     },
     #---------------------------------------------------------------------------

@@ -73,6 +73,16 @@ get_param_dict <- function() {
     default_value = FALSE,
     test_values = FALSE
   )
+  param$drop_last <- list(
+    type = "bool",
+    allow_null = FALSE,
+    min = NULL,
+    max = NULL,
+    allowed_values = NULL,
+    desc = "If `TRUE`, the last batch of dataset loader will drop. This will happen while training.",
+    default_value = TRUE,
+    test_values = TRUE
+  )
   # General---------------------------------------------------------------------
   param$name <- list(
     type = "string",
