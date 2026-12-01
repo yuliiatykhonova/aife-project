@@ -1120,6 +1120,11 @@ class PrototypeClassifierTrainer(ClassifierTrainerBase):
         Nq: int,
         separate: bool,
     ) -> int:
+        if Ns < 1 or Nq < 1:
+            raise ValueError(
+                f"Ns and Nq must be positive integers. " f"Got Ns={Ns}, Nq={Nq}."
+            )
+
         if not cases_per_class:
             raise ValueError("No classes found.")
 
