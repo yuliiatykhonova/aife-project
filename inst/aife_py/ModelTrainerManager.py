@@ -32,6 +32,7 @@ from .CLSModelTrainers import (
     StandardClassifierTrainer,
     TEFeatureExtractorTrainer,
 )
+from .logging_utils import get_logger
 from .runtime.context import RuntimeContext
 from .runtime.runners import run_training_ddp, run_training_single
 
@@ -45,6 +46,9 @@ TRAINER_CONFIG_CLS: dict[str, type[BaseTrainConfig]] = {
     "ClassifierPrototype": PrototypeClassifierTrainConfig,
     "TEFeatureExtractor": TEFeatureExtractorTrainConfig,
 }
+
+
+logger = get_logger("aife_py.trainer_manager")
 
 
 class ModelTrainerManager:

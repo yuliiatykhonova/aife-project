@@ -26,9 +26,9 @@ from .CLSConfigs import (
     StandardClassifierTrainConfig,
     TEFeatureExtractorTrainConfig,
 )
-from .CLSDataCollators import MetaLernerBatchSampler
+from .CLSDataCollators import DistributedBatchSampler, MetaLernerBatchSampler
 from .Logger import LogWriter, ProgressLogger
-from .logging_utils import get_logger
+from .logging_utils import get_logger, setup_logging
 from .Losses import feature_extractor_loss, get_loss_cls_fct, get_loss_cls_pt_fct
 from .Optimizer import get_lr_scheduler, get_Optimizer
 from .runtime.context import RuntimeContext
@@ -169,6 +169,22 @@ class ModelTrainerBase(ABC):
         self.pin_memory = self.safe_device.type == "cuda"
 
         self.metric_storage_path = metric_storage_path
+
+        if config.logging_settings.filepath is None and self.use_ddp:
+            config.logging_settings.filepath = Path("./logging_ddp/main.log")
+
+        setup_logging(
+            level=config.logging_settings.level,
+            progress_bar=(
+                config.logging_settings.progress_bar
+                if self.runtime.is_main_process
+                else False
+            ),
+            logging_filepath=config.logging_settings.filepath,
+            datasets_verbosity=config.logging_settings.datasets_verbosity,
+            transformers_verbosity=config.logging_settings.transformers_verbosity,
+            codecarbon_verbosity=config.logging_settings.codecarbon_verbosity,
+        )
 
     def get_origin_model(self, model: torch.nn.Module) -> torch.nn.Module:
         origin_model = (

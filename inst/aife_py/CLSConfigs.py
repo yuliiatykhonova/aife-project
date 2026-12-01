@@ -1,8 +1,18 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import torch
 from numpy._typing._array_like import NDArray
+
+
+@dataclass(kw_only=True)
+class LoggingSettings:
+    filepath: str | None = None
+    level: str = "info"
+    progress_bar: bool = False
+    datasets_verbosity: str = "error"
+    transformers_verbosity: str = "error"
+    codecarbon_verbosity: str = "error"
 
 
 @dataclass(kw_only=True)
@@ -41,6 +51,11 @@ class BaseTrainConfig:
     log_top_value: int
     log_top_total: int
     log_top_message: str
+
+    logging_settings: LoggingSettings = field(default_factory=LoggingSettings)
+
+    # --- Dasaset -------------------------------------------------------
+    drop_last: bool = True
 
 
 @dataclass(kw_only=True)
